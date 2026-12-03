@@ -13,8 +13,8 @@
  * ===================================================================== */
 
 import { hexToRgb, parseXyz, tagCategoryColor, assignTagsToMeshes, decodeTagComment,
-         encodeTagComment } from './epmap.js?v=7ab3e6d427ee';
-import { readVisitag, summarise as summariseAblation } from './epablation.js?v=7ab3e6d427ee';
+         encodeTagComment } from './epmap.js?v=92303190dc24';
+import { readVisitag, summarise as summariseAblation } from './epablation.js?v=92303190dc24';
 
 const SENTINEL = 1e4;
 

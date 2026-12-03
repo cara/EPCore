@@ -85,6 +85,14 @@ export function set(name, value) {
   return settings;
 }
 
+/** Forget every choice: what is left is the defaults, announced like a change. */
+export function reset() {
+  try { localStorage.removeItem(KEY); } catch { /* storage off */ }
+  const settings = { ...DEFAULTS };
+  announce(settings);
+  return settings;
+}
+
 /** Run `fn(settings)` on every change, and once now. */
 export function onChange(fn) {
   listeners.add(fn);
@@ -115,7 +123,7 @@ window.addEventListener('storage', (event) => {
   }
 });
 
-const settings = { DEFAULTS, all, get, set, onChange };
+const settings = { DEFAULTS, all, get, set, reset, onChange };
 window.epcoreSettings = settings;
 
 export default settings;
