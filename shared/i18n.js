@@ -17,7 +17,7 @@
  * attribute paints early, as before.
  */
 
-import { CATALOGUES, LANGUAGES, LANGUAGE_NAMES } from './i18n.generated.js?v=92303190dc24';
+import { CATALOGUES, LANGUAGES, LANGUAGE_NAMES } from './i18n.generated.js?v=a16234dd074b';
 
 const STORAGE_KEY = 'epcore.language';
 const DEFAULT = 'de';
