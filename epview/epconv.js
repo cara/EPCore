@@ -13,8 +13,8 @@
  * ===================================================================== */
 
 import { hexToRgb, parseXyz, tagCategoryColor, assignTagsToMeshes, decodeTagComment,
-         encodeTagComment } from './epmap.js?v=a16234dd074b';
-import { readVisitag, summarise as summariseAblation } from './epablation.js?v=a16234dd074b';
+         encodeTagComment } from './epmap.js?v=85a640f87fa0';
+import { readVisitag, summarise as summariseAblation } from './epablation.js?v=85a640f87fa0';
 
 const SENTINEL = 1e4;
 
@@ -4163,6 +4163,293 @@ export function parseSTL(buffer) {
   const faces = new Uint32Array(positions.length / 3);
   for (let i = 0; i < faces.length; i++) faces[i] = i;
   return { positions, normals: null, colors: null, scalars: {}, scalarNames: [], faces };
+}
+
+/* ===================================================================== *
+ *  Legacy VTK (POLYDATA)
+ * ===================================================================== */
+
+/* Byte widths of the legacy type names. `long` is missing on purpose: the
+ * writer used the platform's `long`, 4 bytes on Windows and 8 on macOS/Linux,
+ * and a binary file does not say which. Guessing reads every coordinate wrong
+ * and still yields a mesh, so such a file is refused instead. */
+const VTK_TYPES = {
+  bit: null, char: 1, signed_char: 1, unsigned_char: 1, short: 2, unsigned_short: 2,
+  int: 4, unsigned_int: 4, float: 4, double: 8,
+  vtktypeint8: 1, vtktypeuint8: 1, vtktypeint16: 2, vtktypeuint16: 2,
+  vtktypeint32: 4, vtktypeuint32: 4, vtktypeint64: 8, vtktypeuint64: 8,
+  vtkidtype: 8,
+};
+// What C's printf writes for the values that are not numbers.
+const VTK_SPECIAL = { nan: NaN, '-nan': NaN, inf: Infinity, '-inf': -Infinity };
+
+/** Liest eine Legacy-VTK-Datei (`# vtk DataFile Version …`, ASCII oder
+ *  BINARY) mit `DATASET POLYDATA` — die Form, in der CT-Segmentierungen
+ *  Oberflächen für CARTO 3 und OPAL HDx herausgeben.
+ *
+ *  Polygone werden als Fächer trianguliert, Dreiecksstreifen aufgelöst.
+ *  `POINT_DATA`-Skalare mit einer Komponente werden zu Skalarfeldern. Alles,
+ *  was der Leser zwar überspringen kann, aber nicht anzeigt (Linien, Normalen,
+ *  `CELL_DATA` …), steht in `skipped` — damit eine Datei, von der nur ein Teil
+ *  ankam, das auch sagt. Was er nicht sicher lesen kann (anderes `DATASET`,
+ *  XML-VTK, binäres `long`), wird abgelehnt statt geraten.
+ */
+export function parseVTK(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const dv = new DataView(buffer);
+  let pos = 0;
+
+  const fail = (what) => { throw new Error(`VTK: ${what}`); };
+  const line = () => {
+    if (pos >= bytes.length) return null;
+    let end = pos;
+    while (end < bytes.length && bytes[end] !== 0x0a) end++;
+    let s = '';
+    for (let i = pos; i < end; i++) s += String.fromCharCode(bytes[i]);
+    pos = Math.min(bytes.length, end + 1);
+    return s.replace(/\r$/, '');
+  };
+  // Next line that says something; blank lines separate sections freely.
+  const keyLine = () => {
+    for (;;) {
+      const l = line();
+      if (l === null) return null;
+      const t = l.trim();
+      if (t) return t;
+    }
+  };
+
+  const head = line();
+  if (head === null || !/^#\s*vtk DataFile Version/i.test(head)) {
+    const start = new TextDecoder('latin1').decode(bytes.subarray(0, 64)).trimStart();
+    if (start.startsWith('<?xml') || start.startsWith('<VTKFile')) {
+      fail('XML-VTK (.vtp) wird nicht gelesen, nur Legacy-VTK');
+    }
+    fail('keine Legacy-VTK-Datei (Kopfzeile fehlt)');
+  }
+  line();                                     // title: free text, may be empty
+  const mode = (keyLine() || '').toUpperCase();
+  if (mode !== 'ASCII' && mode !== 'BINARY') fail(`unbekanntes Format „${mode}“`);
+  const binary = mode === 'BINARY';
+  const dataset = keyLine() || '';
+  const kind = dataset.split(/\s+/)[1] || '';
+  if (dataset.split(/\s+/)[0].toUpperCase() !== 'DATASET' || kind.toUpperCase() !== 'POLYDATA') {
+    fail(`nur DATASET POLYDATA wird gelesen, nicht „${dataset}“`);
+  }
+
+  // ASCII values: a token stream over the bytes, so numbers may wrap lines.
+  const tokens = (count) => {
+    const out = new Array(count);
+    let n = 0;
+    while (n < count) {
+      while (pos < bytes.length && bytes[pos] <= 0x20) pos++;
+      if (pos >= bytes.length) fail(`Datei endet nach ${n} von ${count} Werten`);
+      let s = '';
+      while (pos < bytes.length && bytes[pos] > 0x20) s += String.fromCharCode(bytes[pos++]);
+      out[n++] = s;
+    }
+    return out;
+  };
+  const sizeOf = (type) => {
+    const t = String(type).toLowerCase();
+    if (!(t in VTK_TYPES)) fail(`Datentyp „${type}“ wird nicht gelesen`);
+    const size = VTK_TYPES[t];
+    if (size === null) fail(`Datentyp „${type}“ wird nicht gelesen`);
+    return size;
+  };
+  /* Reads `count` values of `type` into `out` (any array-like), from tokens in
+   * ASCII and big-endian bytes in BINARY — the legacy format is big-endian
+   * whatever the machine that wrote it. */
+  const values = (count, type, out) => {
+    if (!binary) {
+      const t = tokens(count);
+      for (let i = 0; i < count; i++) {
+        const word = t[i].toLowerCase();
+        const v = VTK_SPECIAL[word] ?? Number(t[i]);
+        if (Number.isNaN(v) && !(word in VTK_SPECIAL)) fail(`„${t[i]}“ ist keine Zahl`);
+        out[i] = v;
+      }
+      return out;
+    }
+    const size = sizeOf(type);
+    if (pos + count * size > bytes.length) fail(`Datei endet in einem Block von ${count} Werten (${type})`);
+    const t = String(type).toLowerCase();
+    for (let i = 0; i < count; i++, pos += size) {
+      switch (t) {
+        case 'float': out[i] = dv.getFloat32(pos, false); break;
+        case 'double': out[i] = dv.getFloat64(pos, false); break;
+        case 'char': case 'signed_char': case 'vtktypeint8': out[i] = dv.getInt8(pos); break;
+        case 'unsigned_char': case 'vtktypeuint8': out[i] = dv.getUint8(pos); break;
+        case 'short': case 'vtktypeint16': out[i] = dv.getInt16(pos, false); break;
+        case 'unsigned_short': case 'vtktypeuint16': out[i] = dv.getUint16(pos, false); break;
+        case 'int': case 'vtktypeint32': out[i] = dv.getInt32(pos, false); break;
+        case 'unsigned_int': case 'vtktypeuint32': out[i] = dv.getUint32(pos, false); break;
+        default: out[i] = Number(dv.getBigInt64(pos, false));   // 64-bit ids
+      }
+    }
+    return out;
+  };
+  const skipValues = (count, type) => {
+    if (binary) {
+      const size = sizeOf(type);
+      if (pos + count * size > bytes.length) fail('Datei endet in einem übersprungenen Block');
+      pos += count * size;
+    } else tokens(count);
+  };
+
+  let positions = null;
+  const triangles = [];
+  const scalars = {};
+  const skipped = [];
+  let nPoints = 0;
+
+  /* Cell blocks come in two layouts. Up to file version 4.2 the block is
+   * `size` integers, each cell its count followed by its indices. From 5.1 on
+   * it is an OFFSETS and a CONNECTIVITY array with their own type. Both end as
+   * a list of index lists. */
+  const readCells = (words) => {
+    const a = Number(words[1]), b = Number(words[2]);
+    if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0) fail(`ungültiger Zellblock „${words.join(' ')}“`);
+    const save = pos;
+    const next = keyLine();
+    if (next && next.toUpperCase().startsWith('OFFSETS')) {
+      const offsets = values(a, next.split(/\s+/)[1] || 'vtktypeint64', new Array(a));
+      const conn = keyLine() || '';
+      if (!conn.toUpperCase().startsWith('CONNECTIVITY')) fail('CONNECTIVITY fehlt nach OFFSETS');
+      const flat = values(b, conn.split(/\s+/)[1] || 'vtktypeint64', new Array(b));
+      const cells = [];
+      for (let c = 0; c + 1 < a; c++) cells.push(flat.slice(offsets[c], offsets[c + 1]));
+      return cells;
+    }
+    pos = save;
+    const flat = values(b, 'int', new Array(b));
+    const cells = [];
+    for (let i = 0; i < b;) {
+      const k = flat[i];
+      if (!Number.isInteger(k) || k < 0 || i + 1 + k > b) fail('Zellblock passt nicht zu seiner Größenangabe');
+      cells.push(flat.slice(i + 1, i + 1 + k));
+      i += 1 + k;
+    }
+    if (cells.length !== a) fail(`Zellblock nennt ${a} Zellen, enthält ${cells.length}`);
+    return cells;
+  };
+  const checkIndex = (i) => {
+    if (!Number.isInteger(i) || i < 0 || i >= nPoints) fail(`Punktindex ${i} außerhalb von 0…${nPoints - 1}`);
+    return i;
+  };
+
+  // Attributes of POINT_DATA / CELL_DATA, read or skipped one by one.
+  const readAttributes = (section, n) => {
+    for (;;) {
+      const save = pos;
+      const l = keyLine();
+      if (l === null) return;
+      const w = l.split(/\s+/);
+      const key = w[0].toUpperCase();
+      if (key === 'POINT_DATA' || key === 'CELL_DATA') { pos = save; return; }
+      if (key === 'METADATA') { skipMetadata(); continue; }
+      if (key === 'SCALARS') {
+        const comps = Number(w[3] || 1);
+        const lut = keyLine() || '';
+        if (!lut.toUpperCase().startsWith('LOOKUP_TABLE')) fail('LOOKUP_TABLE fehlt nach SCALARS');
+        if (section === 'POINT_DATA' && comps === 1) {
+          scalars[w[1]] = Float32Array.from(values(n, w[2], new Array(n)));
+        } else {
+          skipValues(n * comps, w[2]);
+          skipped.push(`${section} SCALARS ${w[1]}`);
+        }
+      } else if (key === 'LOOKUP_TABLE') {
+        const m = Number(w[2]);
+        skipValues(m * 4, binary ? 'unsigned_char' : 'float');
+        skipped.push(`LOOKUP_TABLE ${w[1]}`);
+      } else if (key === 'COLOR_SCALARS') {
+        skipValues(n * Number(w[2]), binary ? 'unsigned_char' : 'float');
+        skipped.push(`${section} COLOR_SCALARS ${w[1]}`);
+      } else if (key === 'NORMALS' || key === 'VECTORS') {
+        skipValues(n * 3, w[2]);
+        skipped.push(`${section} ${key} ${w[1]}`);
+      } else if (key === 'TEXTURE_COORDINATES') {
+        skipValues(n * Number(w[2]), w[3]);
+        skipped.push(`${section} TEXTURE_COORDINATES ${w[1]}`);
+      } else if (key === 'TENSORS') {
+        skipValues(n * 9, w[2]);
+        skipped.push(`${section} TENSORS ${w[1]}`);
+      } else if (key === 'FIELD') {
+        const arrays = Number(w[2]);
+        for (let k = 0; k < arrays; k++) {
+          const a = (keyLine() || '').split(/\s+/);
+          if (a[0].toUpperCase() === 'METADATA') { skipMetadata(); k--; continue; }
+          skipValues(Number(a[1]) * Number(a[2]), a[3]);
+          skipped.push(`${section} FIELD ${a[0]}`);
+        }
+      } else {
+        fail(`unbekannter Abschnitt „${l}“ in ${section}`);
+      }
+    }
+  };
+  // 5.1 writes METADATA/INFORMATION blocks that end at a blank line.
+  const skipMetadata = () => {
+    for (;;) {
+      const l = line();
+      if (l === null || !l.trim()) return;
+    }
+  };
+
+  for (;;) {
+    const l = keyLine();
+    if (l === null) break;
+    const w = l.split(/\s+/);
+    const key = w[0].toUpperCase();
+    if (key === 'POINTS') {
+      nPoints = Number(w[1]);
+      if (!Number.isInteger(nPoints) || nPoints < 0) fail(`ungültige Punktzahl „${w[1]}“`);
+      positions = Float32Array.from(values(nPoints * 3, w[2] || 'float', new Array(nPoints * 3)));
+    } else if (key === 'METADATA') {
+      skipMetadata();
+    } else if (key === 'POLYGONS' || key === 'TRIANGLE_STRIPS' || key === 'LINES' || key === 'VERTICES') {
+      if (!positions) fail(`${key} vor POINTS`);
+      const cells = readCells(w);
+      if (key === 'POLYGONS') {
+        for (const c of cells) {
+          for (let k = 1; k + 1 < c.length; k++) {
+            triangles.push(checkIndex(c[0]), checkIndex(c[k]), checkIndex(c[k + 1]));
+          }
+        }
+      } else if (key === 'TRIANGLE_STRIPS') {
+        for (const c of cells) {
+          for (let k = 0; k + 2 < c.length; k++) {
+            // Every second triangle of a strip turns the other way.
+            if (k % 2 === 0) triangles.push(checkIndex(c[k]), checkIndex(c[k + 1]), checkIndex(c[k + 2]));
+            else triangles.push(checkIndex(c[k + 1]), checkIndex(c[k]), checkIndex(c[k + 2]));
+          }
+        }
+      } else if (cells.length) {
+        skipped.push(`${key} (${cells.length})`);
+      }
+    } else if (key === 'POINT_DATA' || key === 'CELL_DATA') {
+      const n = Number(w[1]);
+      if (key === 'POINT_DATA' && n !== nPoints) fail(`POINT_DATA nennt ${n} Punkte, POINTS ${nPoints}`);
+      readAttributes(key, n);
+    } else if (key === 'FIELD') {
+      // A dataset-level FIELD (TimeValue and the like) before POINTS.
+      const arrays = Number(w[2]);
+      for (let k = 0; k < arrays; k++) {
+        const a = (keyLine() || '').split(/\s+/);
+        skipValues(Number(a[1]) * Number(a[2]), a[3]);
+        skipped.push(`FIELD ${a[0]}`);
+      }
+    } else {
+      fail(`unbekannter Abschnitt „${l}“`);
+    }
+  }
+
+  if (!positions) fail('keine POINTS');
+  return {
+    positions, normals: null, colors: null,
+    scalars, scalarNames: Object.keys(scalars),
+    faces: Uint32Array.from(triangles),
+    skipped,
+  };
 }
 
 /* ===================================================================== *

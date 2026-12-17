@@ -27,8 +27,8 @@
  * a gap somebody can see; a fabricated one is not.
  */
 
-import { anatomicalStructures } from './epmetrics.js?v=a16234dd074b';
-import { statesLatUnit, rhythmiaLatComment, RHYTHMIA_LAT_COMMENT } from './epconv.js?v=a16234dd074b';
+import { anatomicalStructures } from './epmetrics.js?v=85a640f87fa0';
+import { statesLatUnit, rhythmiaLatComment, RHYTHMIA_LAT_COMMENT } from './epconv.js?v=85a640f87fa0';
 
 export const WRITER = 'EPCore';
 

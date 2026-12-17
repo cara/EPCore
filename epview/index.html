@@ -15,10 +15,10 @@
   } catch (e) { /* Speicher abgeschaltet */ }
 </script>
 <link href="../shared/epcore.css" rel="stylesheet">
-<script type="module" src="../shared/theme.js?v=a16234dd074b"></script>
-<script type="module" src="../shared/settings.js?v=a16234dd074b"></script>
+<script type="module" src="../shared/theme.js?v=85a640f87fa0"></script>
+<script type="module" src="../shared/settings.js?v=85a640f87fa0"></script>
 <!-- Render-blocking: the markup is empty until this has run (see shared/i18n.js). -->
-<script type="module" src="../shared/i18n.js?v=a16234dd074b" blocking="render"></script>
+<script type="module" src="../shared/i18n.js?v=85a640f87fa0" blocking="render"></script>
 <style>
   :root {
     /* Palette, fonts and lines come from ../shared/epcore.css — the whole set
@@ -1178,6 +1178,29 @@
       <input type="range" id="smooth-level" min="0" max="10" step="1" value="10" aria-labelledby="smooth-label">
     </div>
   </details>
+  <!-- Oberflächen aus einer CT-Segmentierung (Easy LA / Easy Heart
+       Segmentator, TotalSegmentator, 3D Slicer …) neben der Karte. Gezeigt,
+       nicht registriert: CT und Mappingsystem haben verschiedene Koordinaten,
+       und das sagt die Notiz unter der Liste, statt eine Passung vorzutäuschen. -->
+  <details class="sec" id="sec-shells" data-sec="shells" hidden>
+    <summary data-i18n="map.sec.shells"></summary>
+    <div class="grp" id="grp-shells" style="display:none">
+      <div class="toggles">
+        <button class="chip" id="shell-add" data-i18n="map.shell.add"></button>
+        <input type="file" id="shell-file" accept=".stl,.obj,.ply,.vtk" multiple hidden>
+      </div>
+      <div id="shell-list" style="margin-top:6px"></div>
+      <div class="field" id="shell-align-row" style="margin-top:6px" hidden>
+        <small id="shell-ref-label" data-i18n="map.shell.reference"></small>
+        <select id="shell-ref" aria-labelledby="shell-ref-label"></select>
+        <div class="toggles" style="margin-top:6px">
+          <button class="chip" id="shell-centre" aria-pressed="false" data-i18n="map.shell.centre"></button>
+          <button class="chip" id="shell-clear" data-i18n="map.shell.clear"></button>
+        </div>
+      </div>
+      <div class="field"><small id="shell-note" style="color:var(--accent-ink)"></small></div>
+    </div>
+  </details>
   <details class="sec" id="sec-area" data-sec="area" hidden>
     <summary data-i18n="map.sec.area"></summary>
   <div class="grp" id="grp-area" style="display:none">
@@ -1331,7 +1354,7 @@
 <script type="importmap">
 {
   "imports": {
-    "three": "../vendor/three/three.module.js?v=a16234dd074b",
+    "three": "../vendor/three/three.module.js?v=85a640f87fa0",
     "three/addons/": "../vendor/three/addons/"
   }
 }
@@ -1341,17 +1364,18 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import epcoreTheme from '../shared/theme.js?v=a16234dd074b';
-import * as EP from './epconv.js?v=a16234dd074b';
-import * as EPM from './epmetrics.js?v=a16234dd074b';
-import * as EPCV from './epconduction.js?v=a16234dd074b';
-import * as EPA from './epablation.js?v=a16234dd074b';
-import * as EPSave from '../shared/save.js?v=a16234dd074b';
-import * as EPO from './epopenep.js?v=a16234dd074b';
-import * as EPP from './eppoints.js?v=a16234dd074b';
-import * as EPAN from './epannot.js?v=a16234dd074b';
-import * as EPInterp from './epinterp.js?v=a16234dd074b';
-import { LUTS, UNMAPPED, OUTSIDE_WINDOW, impedanceDropColor, DROP_FULL_OHM, tagCategoryColor, srgbToLinear, buildLUT, lut, linLut, dataRange, clampWindow, voltagePresets, highlightFactor, advanceCursor, clamp01, activationCursor, tagMarkerRadius, anonymiseTagGroups, triangleArea, areaByThreshold, ease, orbitPath, buildAdjacencyCSR, smoothScalarSpatial, medianEdgeLength, edgeStepScale, buildVertexGrid, nearestVertexIndex, windowCurve, positionToValue, valueToPosition, windowTicks } from './epmap.js?v=a16234dd074b';
+import epcoreTheme from '../shared/theme.js?v=85a640f87fa0';
+import * as EP from './epconv.js?v=85a640f87fa0';
+import * as EPM from './epmetrics.js?v=85a640f87fa0';
+import * as EPCV from './epconduction.js?v=85a640f87fa0';
+import * as EPA from './epablation.js?v=85a640f87fa0';
+import * as EPSave from '../shared/save.js?v=85a640f87fa0';
+import * as EPO from './epopenep.js?v=85a640f87fa0';
+import * as EPP from './eppoints.js?v=85a640f87fa0';
+import * as EPAN from './epannot.js?v=85a640f87fa0';
+import * as EPInterp from './epinterp.js?v=85a640f87fa0';
+import * as EPOV from './epoverlay.js?v=85a640f87fa0';
+import { LUTS, UNMAPPED, OUTSIDE_WINDOW, impedanceDropColor, DROP_FULL_OHM, tagCategoryColor, srgbToLinear, buildLUT, lut, linLut, dataRange, clampWindow, voltagePresets, highlightFactor, advanceCursor, clamp01, activationCursor, tagMarkerRadius, anonymiseTagGroups, triangleArea, areaByThreshold, ease, orbitPath, buildAdjacencyCSR, smoothScalarSpatial, medianEdgeLength, edgeStepScale, buildVertexGrid, nearestVertexIndex, windowCurve, positionToValue, valueToPosition, windowTicks } from './epmap.js?v=85a640f87fa0';
 
 /* =====================================================================
  *  Color lookup tables
@@ -2482,7 +2506,8 @@ function closeMap() {
   // The anatomies go with the study. Left in the selector, the closed study's
   // names stayed on screen and choosing one brought the whole study back.
   rawMeshes = [];
-  populateMeshSelector([]);
+  populateMeshSelector([]);             // takes the CT shells with it
+  document.getElementById('grp-shells').style.display = 'none';
   showVelocityMaps(null);               // and so do a Velocity archive's maps
   buildTagMarkers([], 50);
   // The panel as a fresh start shows it. Left as it was, the field selector
@@ -2567,6 +2592,8 @@ function swapComparison() {
   const heldName = comparison.name;
   const heldState = comparison.state;
   if (!heldData) return;              // eine alte Ansicht ohne Daten dahinter
+  // The CT shells were laid next to the front map, not the held one.
+  clearShells();
 
   /* The front map moves behind, named and with its settings as they are now.
    * Nothing below renames it: the global settings it was named from once
@@ -2827,6 +2854,10 @@ function loadGeometry(data, name) {
   updateStats(data);
   refreshDisplayToggles();
   buildTagMarkers(data.tagGroups, bs.radius);
+  document.getElementById('grp-shells').style.display = '';
+  // Die Verschiebung bleibt, wie sie war; neu zu sagen ist nur, wo die Hüllen
+  // jetzt zur gezeigten Anatomie liegen.
+  shellNote();
   refreshSections();
   _readoutDirty = true;      // neuer Datensatz -> Hover-Wert einmal nachziehen
   // The live tag names the map in front. Written only when a map was
@@ -4948,6 +4979,260 @@ function updateReadout() {
 }
 
 /* =====================================================================
+ *  CT-Hüllen: Oberflächen einer CT-Segmentierung neben der Karte
+ * ===================================================================== */
+/* Je Datei eine Hülle — linker Vorhof, Venen, Ohr, die anderen Kammern —
+ * halbtransparent in derselben Gruppe wie die Karte, also im Koordinatensystem
+ * der Karte. Eine Registrierung gibt es nicht (epoverlay.js sagt warum); die
+ * Schwerpunkt-Verschiebung ist eine benannte Grobplatzierung und gilt allen
+ * Hüllen gleich, damit Kammern aus einem CT zueinander bleiben, wo sie waren.
+ *
+ * Die Hüllen gehören zu der Studie, neben die sie gelegt wurden: eine neue
+ * Studie, das Schließen und der Tausch im Vergleich räumen sie ab. Sonst
+ * stünde das CT eines Patienten neben der Karte eines anderen. Ein Wechsel der
+ * Anatomie innerhalb der Studie lässt sie stehen. */
+const shellGroup = new THREE.Group();
+group.add(shellGroup);
+let shells = [];   // [{ name, structure, mesh, centroid, bounds, faces }]
+let shellsCentred = false;
+// The shell itself, not its row number: removing a row above it would
+// otherwise quietly hand the placement to its neighbour.
+let shellRef = null;
+
+// Spelled out, not built from the id: the catalogue test finds every key the
+// page asks for by the literal key in each call.
+const SHELL_NAMES = {
+  la: () => T('map.shell.struct.la'), ra: () => T('map.shell.struct.ra'),
+  lv: () => T('map.shell.struct.lv'), rv: () => T('map.shell.struct.rv'),
+  laa: () => T('map.shell.struct.laa'), pv: () => T('map.shell.struct.pv'),
+  pa: () => T('map.shell.struct.pa'), aorta: () => T('map.shell.struct.aorta'),
+  svc: () => T('map.shell.struct.svc'), ivc: () => T('map.shell.struct.ivc'),
+  cs: () => T('map.shell.struct.cs'), myo: () => T('map.shell.struct.myo'),
+  other: () => T('map.shell.struct.other'),
+};
+function shellLabel(s) {
+  return `${(SHELL_NAMES[s.structure] || SHELL_NAMES.other)()} · ${s.name}`;
+}
+
+function clearShells() {
+  for (const s of shells) {
+    shellGroup.remove(s.mesh);
+    s.mesh.geometry.dispose();
+    s.mesh.material.dispose();
+  }
+  shells = [];
+  shellRef = null;
+  shellsCentred = false;
+  shellGroup.position.set(0, 0, 0);
+  buildShellUI();
+}
+
+async function readShellFile(file) {
+  const name = file.name.toLowerCase();
+  if (name.endsWith('.ply')) return EP.parsePLY(await file.arrayBuffer());
+  if (name.endsWith('.obj')) return EP.parseOBJ(await file.text());
+  if (name.endsWith('.stl')) return EP.parseSTL(await file.arrayBuffer());
+  if (name.endsWith('.vtk')) return EP.parseVTK(await file.arrayBuffer());
+  throw new Error(T('map.msg.format.unsupported', { name: file.name }));
+}
+
+async function addShellFiles(fileList) {
+  if (!current) return;
+  const failed = [];
+  const notes = [];
+  for (const file of Array.from(fileList)) {
+    let data;
+    try {
+      data = await readShellFile(file);
+      // Punkte ohne Dreiecke sind keine Hülle. Als leere Fläche angelegt, stünde
+      // der Name in der Liste, und zu sehen wäre nichts.
+      if (!data.positions.length || !data.faces || data.faces.length < 3) {
+        throw new Error(T('map.msg.nogeometry'));
+      }
+    } catch (err) {
+      failed.push(`${file.name}: ${err.message}`);
+      continue;
+    }
+    if (data.skipped && data.skipped.length) {
+      notes.push(T('map.shell.skipped', { name: file.name, what: data.skipped.join(', ') }));
+    }
+    const structure = EPOV.shellStructure(file.name);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
+    geo.setIndex(new THREE.BufferAttribute(data.faces, 1));
+    geo.computeVertexNormals();
+    // Durchscheinend und ohne Tiefenschreiben: die Karte bleibt durch die Hülle
+    // hindurch zu lesen, und zwei Hüllen verdecken einander nicht hart.
+    const mat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(structure.color), roughness: 0.6, metalness: 0,
+      transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide,
+    });
+    const shellMesh = new THREE.Mesh(geo, mat);
+    shellMesh.renderOrder = 1;
+    shellGroup.add(shellMesh);
+    shells.push({
+      name: file.name, structure: structure.id, mesh: shellMesh,
+      centroid: EPOV.surfaceCentroid(data.positions, data.faces),
+      bounds: EPOV.boundsOf(data.positions),
+    });
+  }
+  // Neu hinzugekommene Hüllen folgen einer bereits gesetzten Verschiebung,
+  // sonst stünde dasselbe CT zur Hälfte verschoben da.
+  if (shellsCentred) centreShells();
+  buildShellUI(notes);
+  if (failed.length) alert(T('map.shell.failed') + '\n\n' + failed.join('\n'));
+}
+
+function shellReference() {
+  if (!shells.includes(shellRef)) {
+    // Proposed: the shell most like the map's chamber — the left atrium if
+    // there is one. A choice once made stays.
+    shellRef = shells.find(s => s.structure === 'la') || shells[0] || null;
+  }
+  return shellRef;
+}
+
+function centreShells() {
+  const ref = shellReference();
+  if (!ref || !current) return;
+  const mapCentre = EPOV.surfaceCentroid(current.positions, current.faces);
+  const [dx, dy, dz] = EPOV.centroidOffset(mapCentre, ref.centroid);
+  shellGroup.position.set(dx, dy, dz);
+  shellsCentred = true;
+}
+
+function shellsBounds() {
+  let box = null;
+  for (const s of shells) {
+    if (!s.bounds) continue;
+    if (!box) { box = { min: [...s.bounds.min], max: [...s.bounds.max] }; continue; }
+    for (let k = 0; k < 3; k++) {
+      box.min[k] = Math.min(box.min[k], s.bounds.min[k]);
+      box.max[k] = Math.max(box.max[k], s.bounds.max[k]);
+    }
+  }
+  if (box && shellsCentred) {
+    const p = shellGroup.position.toArray();
+    for (let k = 0; k < 3; k++) { box.min[k] += p[k]; box.max[k] += p[k]; }
+  }
+  return box;
+}
+
+/* Was unter der Liste steht. Immer, sobald eine Hülle da ist: dass sie nicht
+ * registriert ist. Dazu, wenn sie sichtbar neben statt um die Karte liegt,
+ * dass das an den Koordinaten liegt und nicht an der Segmentierung. */
+function shellNote(extra = []) {
+  const note = document.getElementById('shell-note');
+  if (!note) return;
+  if (!shells.length) { note.textContent = T('map.shell.hint'); return; }
+  const lines = [T(shellsCentred ? 'map.shell.note.centred' : 'map.shell.note.raw')];
+  if (!shellsCentred && current) {
+    const ratio = EPOV.separationRatio(EPOV.boundsOf(current.positions), shellsBounds());
+    if (ratio > 0.5) lines.push(T('map.shell.note.apart'));
+  }
+  note.textContent = lines.concat(extra).join(' ');
+}
+
+function buildShellUI(notes = []) {
+  const list = document.getElementById('shell-list');
+  const alignRow = document.getElementById('shell-align-row');
+  const ref = document.getElementById('shell-ref');
+  if (!list) return;
+  list.textContent = '';
+  ref.textContent = '';
+  shells.forEach((s, i) => {
+    const row = document.createElement('div');
+    row.className = 'field';
+    row.style.cssText = 'display:flex;align-items:center;gap:6px;margin-top:4px';
+    const show = document.createElement('input');
+    show.type = 'checkbox';
+    show.checked = s.mesh.visible;
+    show.title = T('map.shell.visible');
+    show.setAttribute('aria-label', `${T('map.shell.visible')}: ${shellLabel(s)}`);
+    show.onchange = () => { s.mesh.visible = show.checked; };
+    const colour = document.createElement('input');
+    colour.type = 'color';
+    colour.value = '#' + s.mesh.material.color.getHexString();
+    colour.setAttribute('aria-label', `${T('map.shell.colour')}: ${shellLabel(s)}`);
+    colour.style.cssText = 'width:22px;height:18px;padding:0;border:0;background:none';
+    colour.oninput = () => { s.mesh.material.color.set(colour.value); };
+    const label = document.createElement('small');
+    label.textContent = shellLabel(s);
+    label.style.cssText = 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
+    label.title = shellLabel(s);
+    const opacity = document.createElement('input');
+    opacity.type = 'range';
+    opacity.min = '0.05'; opacity.max = '1'; opacity.step = '0.05';
+    opacity.value = String(s.mesh.material.opacity);
+    opacity.style.width = '64px';
+    opacity.setAttribute('aria-label', `${T('map.shell.opacity')}: ${shellLabel(s)}`);
+    opacity.oninput = () => {
+      const v = +opacity.value;
+      s.mesh.material.opacity = v;
+      // Fully opaque writes depth again, so it hides what lies behind it.
+      const solid = v >= 0.999;
+      if (s.mesh.material.depthWrite !== solid) {
+        s.mesh.material.depthWrite = solid;
+        s.mesh.material.needsUpdate = true;
+      }
+    };
+    const remove = document.createElement('button');
+    remove.className = 'chip';
+    remove.textContent = '×';
+    remove.style.padding = '0 6px';
+    remove.title = T('map.shell.remove');
+    remove.setAttribute('aria-label', `${T('map.shell.remove')}: ${shellLabel(s)}`);
+    remove.onclick = () => {
+      shellGroup.remove(s.mesh);
+      s.mesh.geometry.dispose();
+      s.mesh.material.dispose();
+      shells.splice(i, 1);
+      if (!shells.length) { shellsCentred = false; shellGroup.position.set(0, 0, 0); }
+      else if (shellsCentred) centreShells();
+      buildShellUI();
+    };
+    row.append(show, colour, label, opacity, remove);
+    list.appendChild(row);
+
+    const o = document.createElement('option');
+    o.value = String(i);
+    o.textContent = shellLabel(s);
+    ref.appendChild(o);
+  });
+  const chosen = shellReference();
+  if (chosen) ref.value = String(shells.indexOf(chosen));
+  alignRow.hidden = !shells.length;
+  const centre = document.getElementById('shell-centre');
+  centre.classList.toggle('on', shellsCentred);
+  centre.setAttribute('aria-pressed', String(shellsCentred));
+  shellNote(notes);
+}
+
+(() => {
+  const add = document.getElementById('shell-add');
+  const chooser = document.getElementById('shell-file');
+  add.onclick = () => chooser.click();
+  chooser.onchange = async () => {
+    const files = Array.from(chooser.files || []);
+    chooser.value = '';
+    if (files.length) await addShellFiles(files);
+  };
+  document.getElementById('shell-ref').onchange = (event) => {
+    shellRef = shells[+event.target.value] || null;
+    if (shellsCentred) centreShells();
+    shellNote();
+  };
+  document.getElementById('shell-centre').onclick = () => {
+    if (shellsCentred) { shellsCentred = false; shellGroup.position.set(0, 0, 0); }
+    else centreShells();
+    buildShellUI();
+  };
+  document.getElementById('shell-clear').onclick = clearShells;
+  // No buildShellUI() here: the catalogue's T is declared further down this
+  // module, and the panel is hidden until loadGeometry fills its note anyway.
+})();
+
+/* =====================================================================
  *  File loading
  * ===================================================================== */
 let rawMeshes = [];   // mehrere Anatomien/Surfaces aus einem Rohexport
@@ -4970,6 +5255,7 @@ async function loadMeshFile(file) {
   if (name.endsWith('.ply')) data = EP.parsePLY(await file.arrayBuffer());
   else if (name.endsWith('.obj')) data = EP.parseOBJ(await file.text());
   else if (name.endsWith('.stl')) data = EP.parseSTL(await file.arrayBuffer());
+  else if (name.endsWith('.vtk')) data = EP.parseVTK(await file.arrayBuffer());
   else throw new Error(T('map.msg.format.unsupported', { name }));
   if (!data.positions.length) throw new Error(T('map.msg.nogeometry'));
   loadGeometry(data, file.name);
@@ -5238,7 +5524,7 @@ async function loadFiles(fileList) {
       return;
     }
     // Einzelnes fertiges Mesh?
-    if (files.length === 1 && /\.(ply|obj|stl)$/i.test(files[0].name)) {
+    if (files.length === 1 && /\.(ply|obj|stl|vtk)$/i.test(files[0].name)) {
       rawMeshes = []; populateMeshSelector([]);
       await loadMeshFile(files[0]);
       return;
@@ -5247,7 +5533,7 @@ async function loadFiles(fileList) {
     let unzip = null;
     if (files.some(f => f.name.toLowerCase().endsWith('.zip'))) {
       setLoading(T('map.loading.unzip'));
-      ({ unzipSync: unzip } = await import('../vendor/fflate.module.js?v=a16234dd074b'));
+      ({ unzipSync: unzip } = await import('../vendor/fflate.module.js?v=85a640f87fa0'));
     }
     setLoading(T('map.loading.convert'));
     // dem Browser einen Frame geben, damit der Spinner sichtbar wird
@@ -5266,6 +5552,8 @@ async function loadFiles(fileList) {
 }
 
 function populateMeshSelector(meshes) {
+  // A new study: the CT shells were laid next to the previous one's map.
+  clearShells();
   const grp = document.getElementById('grp-mesh');
   const sel = document.getElementById('meshsel');
   // Emptied first: a hidden selector still holding the last study's entries is
@@ -5585,7 +5873,7 @@ async function doShare() {
     document.getElementById('share-busy').style.display = 'none';
     document.getElementById('share-result').style.display = '';
     try {
-      const { default: qrcode } = await import('../vendor/qrcode-generator.js?v=a16234dd074b');
+      const { default: qrcode } = await import('../vendor/qrcode-generator.js?v=85a640f87fa0');
       const qr = qrcode(0, 'M'); qr.addData(link); qr.make();
       document.getElementById('share-qr').src = qr.createDataURL(6, 8);
     } catch { document.getElementById('share-qr').style.display = 'none'; }
@@ -7583,10 +7871,11 @@ async function loadURL(url, { rethrow = false } = {}) {
     const buf = await res.arrayBuffer();
     const name = (url.split('/').pop() || 'mesh').split('?')[0];
     const lower = name.toLowerCase();
-    if (/\.(ply|obj|stl)$/.test(lower)) {
+    if (/\.(ply|obj|stl|vtk)$/.test(lower)) {
       let data;
       if (lower.endsWith('.obj')) data = EP.parseOBJ(new TextDecoder().decode(buf));
       else if (lower.endsWith('.stl')) data = EP.parseSTL(buf);
+      else if (lower.endsWith('.vtk')) data = EP.parseVTK(buf);
       else data = EP.parsePLY(buf);
       if (!data.positions.length) throw new Error(T('map.msg.nogeometry'));
       rawMeshes = []; populateMeshSelector([]);      // as for a dropped mesh
@@ -7596,7 +7885,7 @@ async function loadURL(url, { rethrow = false } = {}) {
     // Rohexport
     let meshes;
     if (lower.endsWith('.zip')) {
-      const { unzipSync } = await import('../vendor/fflate.module.js?v=a16234dd074b');
+      const { unzipSync } = await import('../vendor/fflate.module.js?v=85a640f87fa0');
       meshes = EP.parseCarto(new Uint8Array(buf), unzipSync);
     } else if (lower.endsWith('.xml')) {
       meshes = EP.parseEnSite(new TextDecoder().decode(buf));
@@ -7645,7 +7934,7 @@ if (_params.has('demo')) {
 <script type="module">
 /* See the note in viewer.html. The map view owns the map actions; everything
  * else the menu can send is routed back to the signal view by the bridge. */
-import '../shared/bridge.js?v=a16234dd074b';
+import '../shared/bridge.js?v=85a640f87fa0';
 
 /* In der Schale steht "Öffnen" auch oben in der Leiste, für beide Module. Das
  * Menü hier daneben wäre eine zweite Antwort auf dieselbe Frage — die Knöpfe
