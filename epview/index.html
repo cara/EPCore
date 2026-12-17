@@ -15,10 +15,10 @@
   } catch (e) { /* Speicher abgeschaltet */ }
 </script>
 <link href="../shared/epcore.css" rel="stylesheet">
-<script type="module" src="../shared/theme.js?v=85a640f87fa0"></script>
-<script type="module" src="../shared/settings.js?v=85a640f87fa0"></script>
+<script type="module" src="../shared/theme.js?v=624aade08de6"></script>
+<script type="module" src="../shared/settings.js?v=624aade08de6"></script>
 <!-- Render-blocking: the markup is empty until this has run (see shared/i18n.js). -->
-<script type="module" src="../shared/i18n.js?v=85a640f87fa0" blocking="render"></script>
+<script type="module" src="../shared/i18n.js?v=624aade08de6" blocking="render"></script>
 <style>
   :root {
     /* Palette, fonts and lines come from ../shared/epcore.css — the whole set
@@ -1354,7 +1354,7 @@
 <script type="importmap">
 {
   "imports": {
-    "three": "../vendor/three/three.module.js?v=85a640f87fa0",
+    "three": "../vendor/three/three.module.js?v=624aade08de6",
     "three/addons/": "../vendor/three/addons/"
   }
 }
@@ -1364,18 +1364,18 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import epcoreTheme from '../shared/theme.js?v=85a640f87fa0';
-import * as EP from './epconv.js?v=85a640f87fa0';
-import * as EPM from './epmetrics.js?v=85a640f87fa0';
-import * as EPCV from './epconduction.js?v=85a640f87fa0';
-import * as EPA from './epablation.js?v=85a640f87fa0';
-import * as EPSave from '../shared/save.js?v=85a640f87fa0';
-import * as EPO from './epopenep.js?v=85a640f87fa0';
-import * as EPP from './eppoints.js?v=85a640f87fa0';
-import * as EPAN from './epannot.js?v=85a640f87fa0';
-import * as EPInterp from './epinterp.js?v=85a640f87fa0';
-import * as EPOV from './epoverlay.js?v=85a640f87fa0';
-import { LUTS, UNMAPPED, OUTSIDE_WINDOW, impedanceDropColor, DROP_FULL_OHM, tagCategoryColor, srgbToLinear, buildLUT, lut, linLut, dataRange, clampWindow, voltagePresets, highlightFactor, advanceCursor, clamp01, activationCursor, tagMarkerRadius, anonymiseTagGroups, triangleArea, areaByThreshold, ease, orbitPath, buildAdjacencyCSR, smoothScalarSpatial, medianEdgeLength, edgeStepScale, buildVertexGrid, nearestVertexIndex, windowCurve, positionToValue, valueToPosition, windowTicks } from './epmap.js?v=85a640f87fa0';
+import epcoreTheme from '../shared/theme.js?v=624aade08de6';
+import * as EP from './epconv.js?v=624aade08de6';
+import * as EPM from './epmetrics.js?v=624aade08de6';
+import * as EPCV from './epconduction.js?v=624aade08de6';
+import * as EPA from './epablation.js?v=624aade08de6';
+import * as EPSave from '../shared/save.js?v=624aade08de6';
+import * as EPO from './epopenep.js?v=624aade08de6';
+import * as EPP from './eppoints.js?v=624aade08de6';
+import * as EPAN from './epannot.js?v=624aade08de6';
+import * as EPInterp from './epinterp.js?v=624aade08de6';
+import * as EPOV from './epoverlay.js?v=624aade08de6';
+import { LUTS, UNMAPPED, OUTSIDE_WINDOW, impedanceDropColor, DROP_FULL_OHM, tagCategoryColor, srgbToLinear, buildLUT, lut, linLut, dataRange, clampWindow, voltagePresets, highlightFactor, advanceCursor, clamp01, activationCursor, tagMarkerRadius, anonymiseTagGroups, triangleArea, areaByThreshold, ease, orbitPath, buildAdjacencyCSR, smoothScalarSpatial, medianEdgeLength, edgeStepScale, buildVertexGrid, nearestVertexIndex, windowCurve, positionToValue, valueToPosition, windowTicks } from './epmap.js?v=624aade08de6';
 
 /* =====================================================================
  *  Color lookup tables
@@ -5248,8 +5248,16 @@ function rawProgress(p) {
   else if (p.phase === 'build') setLoading(T('map.loading.build'));
 }
 
+// Commit the name and anatomy choices together, only after parsing succeeded.
+// A failed import or a cancelled picker must leave the visible study usable.
+function setStudy(name, meshes) {
+  studyName = name;
+  rawMeshes = meshes;
+  populateMeshSelector(meshes);
+}
+
 // Fertiges Mesh (PLY/OBJ/STL)
-async function loadMeshFile(file) {
+async function loadMeshFile(file, nameForStudy) {
   const name = file.name.toLowerCase();
   let data;
   if (name.endsWith('.ply')) data = EP.parsePLY(await file.arrayBuffer());
@@ -5258,6 +5266,7 @@ async function loadMeshFile(file) {
   else if (name.endsWith('.vtk')) data = EP.parseVTK(await file.arrayBuffer());
   else throw new Error(T('map.msg.format.unsupported', { name }));
   if (!data.positions.length) throw new Error(T('map.msg.nogeometry'));
+  setStudy(nameForStudy, []);
   loadGeometry(data, file.name);
 }
 
@@ -5337,7 +5346,6 @@ async function openVelocityArchive(path, name, map) {
   // immer gesagt hat.
   if (!result) { alert(T('map.msg.onlyapp', { name })); return; }
   const mesh = EP.parsePLY(result.buffer);
-  studyName = name;
   const parsed = {
     ...mesh, name, source: 'ensite',
     velocity: { path, name, asked: map || null,
@@ -5346,8 +5354,7 @@ async function openVelocityArchive(path, name, map) {
   // This study's one anatomy. What a previous study left in the anatomy
   // selector and in `rawMeshes` is not this study's: its notes would stand
   // under this map, and the selector would switch to the other study.
-  rawMeshes = [parsed];
-  populateMeshSelector(rawMeshes);
+  setStudy(name, [parsed]);
   loadParsedMesh(parsed);
 }
 
@@ -5379,7 +5386,6 @@ async function openPath(path) {
     // The root goes along: with it a Velocity archive is a study like the
     // others (velocityStudies), grouped and asked about with them.
     const root = String(listing.root || path).replace(/[\\/]+$/, '');
-    studyName = root.replace(/^.*[\\/]/, '');
     await openFileList(listing.files.map(
       entry => window.epcore.localFile(listing.root, entry)), { asked: true, root });
   } catch (err) {
@@ -5426,7 +5432,7 @@ function velocityStudies(files, root) {
 
 /** One study of an opened folder, through the reader it needs. */
 async function openStudy(study) {
-  if (!study.archive) { studyName = study.label; await loadFiles(study.files); return; }
+  if (!study.archive) { await loadFiles(study.files, study.label); return; }
   // Like loadFiles: from the study picker nobody else catches the failure or
   // takes the notice down.
   try {
@@ -5449,13 +5455,7 @@ async function openFileList(fileList, { asked = false, root = null } = {}) {
   // Auswahl schon getroffen und es gibt nichts zu fragen.
   const picked = files.some(f => f.webkitRelativePath);
   if (!picked) {
-    // Einzeln gewählte Dateien: der Name der ersten ist das Beste, was es gibt.
-    // Not for an annotation file: it goes into the open study and does not
-    // rename it. Renamed, the next save offered "….epannot.epannot.json" and
-    // the comparison labelled the map with the annotation file's name.
-    const annotation = files.length === 1 && /\.epannot\.json$/i.test(files[0].name);
-    if (!annotation) studyName = files.length === 1 ? files[0].name : '';
-    await loadFiles(files);
+    await loadFiles(files, files.length === 1 ? files[0].name : '');
     return;
   }
 
@@ -5510,7 +5510,7 @@ function closeStudyPicker() {
   closeDialog(document.getElementById('studypick'), document.getElementById('t-open'));
 }
 
-async function loadFiles(fileList) {
+async function loadFiles(fileList, nameForStudy) {
   const files = Array.from(fileList);
   if (!files.length) return;
   showLoading(T('map.loading'));
@@ -5525,23 +5525,21 @@ async function loadFiles(fileList) {
     }
     // Einzelnes fertiges Mesh?
     if (files.length === 1 && /\.(ply|obj|stl|vtk)$/i.test(files[0].name)) {
-      rawMeshes = []; populateMeshSelector([]);
-      await loadMeshFile(files[0]);
+      await loadMeshFile(files[0], nameForStudy);
       return;
     }
     // Rohexport (Rhythmia .000/.001…, CARTO .zip, EnSite .xml)
     let unzip = null;
     if (files.some(f => f.name.toLowerCase().endsWith('.zip'))) {
       setLoading(T('map.loading.unzip'));
-      ({ unzipSync: unzip } = await import('../vendor/fflate.module.js?v=85a640f87fa0'));
+      ({ unzipSync: unzip } = await import('../vendor/fflate.module.js?v=624aade08de6'));
     }
     setLoading(T('map.loading.convert'));
     // dem Browser einen Frame geben, damit der Spinner sichtbar wird
     await new Promise(r => requestAnimationFrame(() => r()));
     const meshes = await EP.loadRawFiles(files, unzip, rawProgress);
     if (!meshes.length) throw new Error(T('map.msg.nomesh'));
-    rawMeshes = meshes;
-    populateMeshSelector(meshes);
+    setStudy(nameForStudy, meshes);
     loadParsedMesh(meshes[0]);
   } catch (err) {
     alert(T('map.msg.load.failed') + '\n' + err.message);
@@ -5873,7 +5871,7 @@ async function doShare() {
     document.getElementById('share-busy').style.display = 'none';
     document.getElementById('share-result').style.display = '';
     try {
-      const { default: qrcode } = await import('../vendor/qrcode-generator.js?v=85a640f87fa0');
+      const { default: qrcode } = await import('../vendor/qrcode-generator.js?v=624aade08de6');
       const qr = qrcode(0, 'M'); qr.addData(link); qr.make();
       document.getElementById('share-qr').src = qr.createDataURL(6, 8);
     } catch { document.getElementById('share-qr').style.display = 'none'; }
@@ -6226,7 +6224,15 @@ window.addEventListener('epcore:language', () => {
 });
 
 const dirInput = document.getElementById('file-dir');
-dirInput.onchange = () => { if (dirInput.files.length) openFileList(dirInput.files); };
+// Capture the files before clearing the input. Choosing the same path again
+// after closing, cancelling or fixing a file otherwise fires no change event.
+function openSelection(event) {
+  const input = event.target;
+  const files = Array.from(input.files);
+  input.value = '';
+  if (files.length) openFileList(files);
+}
+dirInput.onchange = fileInput.onchange = openSelection;
 
 /* Über denselben Aufklapper wie die anderen Menüs der Leiste.
  *
@@ -6245,7 +6251,13 @@ dirInput.onchange = () => { if (dirInput.files.length) openFileList(dirInput.fil
 async function chooseFolder() {
   const native = window.epcore.api();
   if (native && typeof native.open_folder_dialog === 'function') {
-    const chosen = await native.open_folder_dialog();
+    let chosen;
+    try {
+      chosen = await native.open_folder_dialog();
+    } catch (err) {
+      alert(T('map.msg.load.failed') + '\n' + (err.message || err));
+      return;
+    }
     // A cancel comes back as null (shell/jsapi.py), not as an object without a
     // path. Read as "no host", it opened the browser's folder input as a second
     // panel, and on macOS pywebview's panel for that input cannot take a folder.
@@ -6268,7 +6280,6 @@ for (const [id, close] of [['studypick', closeStudyPicker], ['sharebox', hideSha
   });
 }
 document.getElementById('demo').onclick = loadDemo;
-fileInput.onchange = () => { if (fileInput.files.length) openFileList(fileInput.files); };
 
 const drop = document.getElementById('drop');
 ['dragenter','dragover'].forEach(ev => window.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('dragging'); }));
@@ -7878,14 +7889,14 @@ async function loadURL(url, { rethrow = false } = {}) {
       else if (lower.endsWith('.vtk')) data = EP.parseVTK(buf);
       else data = EP.parsePLY(buf);
       if (!data.positions.length) throw new Error(T('map.msg.nogeometry'));
-      rawMeshes = []; populateMeshSelector([]);      // as for a dropped mesh
+      setStudy('', []);
       loadGeometry(data, name);
       return;
     }
     // Rohexport
     let meshes;
     if (lower.endsWith('.zip')) {
-      const { unzipSync } = await import('../vendor/fflate.module.js?v=85a640f87fa0');
+      const { unzipSync } = await import('../vendor/fflate.module.js?v=624aade08de6');
       meshes = EP.parseCarto(new Uint8Array(buf), unzipSync);
     } else if (lower.endsWith('.xml')) {
       meshes = EP.parseEnSite(new TextDecoder().decode(buf));
@@ -7893,8 +7904,7 @@ async function loadURL(url, { rethrow = false } = {}) {
       meshes = await EP.parseRhythmia(new Uint8Array(buf));   // .000 (einteilig)
     }
     if (!meshes.length) throw new Error(T('map.msg.nomesh'));
-    rawMeshes = meshes;
-    populateMeshSelector(meshes);
+    setStudy('', meshes);
     loadParsedMesh(meshes[0]);
   } catch (err) {
     if (rethrow) throw err;
@@ -7934,7 +7944,7 @@ if (_params.has('demo')) {
 <script type="module">
 /* See the note in viewer.html. The map view owns the map actions; everything
  * else the menu can send is routed back to the signal view by the bridge. */
-import '../shared/bridge.js?v=85a640f87fa0';
+import '../shared/bridge.js?v=624aade08de6';
 
 /* In der Schale steht "Öffnen" auch oben in der Leiste, für beide Module. Das
  * Menü hier daneben wäre eine zweite Antwort auf dieselbe Frage — die Knöpfe
